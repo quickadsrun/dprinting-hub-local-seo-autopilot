@@ -5,7 +5,7 @@
   "description": "AI-powered Local SEO & Google Maps Growth Platform for D.Printing Hub (Rawalpindi, Pakistan)",
   "scripts": {
     "dev": "next dev --port 3001",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && prisma db push --skip-generate && node prisma/seed.js && next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
