@@ -1,0 +1,33 @@
+{
+  "name": "dprinting-hub-local-seo-autopilot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI-powered Local SEO & Google Maps Growth Platform for D.Printing Hub (Rawalpindi, Pakistan)",
+  "scripts": {
+    "dev": "next dev --port 3001",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "db:push": "prisma db push",
+    "db:generate": "prisma generate",
+    "db:seed": "node prisma/seed.js",
+    "db:studio": "prisma studio"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.6.0",
+    "cheerio": "^1.0.0",
+    "lucide-react": "^0.487.0",
+    "next": "^15.3.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "prisma": "^6.6.0",
+    "typescript": "^5.8.2"
+  }
+}

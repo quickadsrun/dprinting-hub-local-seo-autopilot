@@ -1,0 +1,662 @@
+// D.Printing Hub Local SEO Autopilot — Prisma Schema
+// Local development defaults to SQLite so the platform runs immediately.
+// For production PostgreSQL, change `provider = "sqlite"` to `provider = "postgresql"`
+// and set DATABASE_URL to your PostgreSQL connection string.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  name         String
+  passwordHash String
+  role         String     @default("OWNER") // OWNER | ADMIN | EDITOR | VIEWER
+  businessId   String?
+  business     Business?  @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+model Business {
+  id                  String                   @id @default(cuid())
+  name                String
+  positioning         String                   @default("Premium Printing Partner")
+  website             String
+  phone               String?
+  email               String?
+  city                String                   @default("Rawalpindi")
+  country             String                   @default("Pakistan")
+  address             String?
+  mapsUrl             String?
+  whatsappNumber      String?
+  primaryCategory     String?
+  additionalCategories String? // JSON array
+  description         String?
+  operatingHours      String? // JSON object
+  services            String? // JSON array
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  users               User[]
+  locations           BusinessLocation[]
+  googleConnections   GoogleConnection[]
+  profileSnapshots    BusinessProfileSnapshot[]
+  profileAuditIssues  ProfileAuditIssue[]
+  keywordGroups       KeywordGroup[]
+  keywords            Keyword[]
+  rankProjects        RankTrackingProject[]
+  competitors         Competitor[]
+  reviews             Review[]
+  posts               Post[]
+  mediaAssets         MediaAsset[]
+  websitePages        WebsitePage[]
+  seoAudits           SeoAudit[]
+  citations           Citation[]
+  recommendations     Recommendation[]
+  tasks               Task[]
+  notifications       Notification[]
+  performanceMetrics  PerformanceMetric[]
+  leads               Lead[]
+  reports             Report[]
+  auditLogs           AuditLog[]
+  automationSchedules AutomationSchedule[]
+
+  @@map("businesses")
+}
+
+model BusinessLocation {
+  id                   String                   @id @default(cuid())
+  businessId           String
+  business             Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  label                String                   @default("Main Location")
+  gbpAccountId         String?
+  gbpLocationId        String?
+  name                 String
+  address              String?
+  phone                String?
+  website              String?
+  mapsUrl              String?
+  latitude             Float?
+  longitude            Float?
+  primaryCategory      String?
+  additionalCategories String? // JSON array
+  description          String?
+  operatingHours       String? // JSON object
+  services             String? // JSON array
+  lastSyncedAt         DateTime?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+
+  profileSnapshots     BusinessProfileSnapshot[]
+  profileAuditIssues   ProfileAuditIssue[]
+  rankProjects         RankTrackingProject[]
+  reviews              Review[]
+  posts                Post[]
+
+  @@map("business_locations")
+}
+
+model GoogleConnection {
+  id                    String    @id @default(cuid())
+  businessId            String
+  business              Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  provider              String    @default("GOOGLE") // GOOGLE
+  accountEmail          String?
+  scopes                String? // space-separated OAuth scopes
+  accessTokenEncrypted  String?
+  refreshTokenEncrypted String?
+  tokenExpiresAt        DateTime?
+  gbpApiStatus          String    @default("NOT_CONNECTED") // NOT_CONNECTED | PENDING_APPROVAL | CONNECTED | ERROR
+  gscStatus             String    @default("NOT_CONNECTED") // NOT_CONNECTED | CONNECTED | ERROR
+  gscSiteUrl            String?
+  lastSyncAt            DateTime?
+  lastError             String?
+  connectedAt           DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@map("google_connections")
+}
+
+model BusinessProfileSnapshot {
+  id                   String           @id @default(cuid())
+  businessId           String
+  business             Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  locationId           String
+  location             BusinessLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  source               String           @default("MANUAL_SETUP") // GBP_API | MANUAL_SETUP
+  rawPayload           String // JSON snapshot
+  businessName         String
+  address              String?
+  phone                String?
+  website              String?
+  primaryCategory      String?
+  additionalCategories String?
+  description          String?
+  operatingHours       String?
+  services             String?
+  photoCount           Int              @default(0)
+  reviewCount          Int              @default(0)
+  averageRating        Float?
+  capturedAt           DateTime         @default(now())
+
+  @@map("business_profile_snapshots")
+}
+
+model ProfileAuditIssue {
+  id                   String            @id @default(cuid())
+  businessId           String
+  business             Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  locationId           String?
+  location             BusinessLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  checkKey             String
+  title                String
+  explanation          String
+  priority             String // CRITICAL | HIGH | MEDIUM | LOW
+  recommendedAction    String
+  suggestedContent     String?
+  apiWritable          Boolean           @default(false)
+  status               String            @default("OPEN") // OPEN | APPROVED | APPLIED | DISMISSED
+  source               String            @default("PROFILE_AUDIT_ENGINE")
+  appliedAt            DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  @@map("profile_audit_issues")
+}
+
+model KeywordGroup {
+  id          String    @id @default(cuid())
+  businessId  String
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  keywords    Keyword[]
+
+  @@unique([businessId, name])
+  @@map("keyword_groups")
+}
+
+model Keyword {
+  id               String          @id @default(cuid())
+  businessId       String
+  business         Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  groupId          String?
+  group            KeywordGroup?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  term             String
+  intent           String? // COMMERCIAL | LOCAL | TRANSACTIONAL | INFORMATIONAL
+  locationRelevance String? // HIGH | MEDIUM | LOW
+  commercialIntent String? // HIGH | MEDIUM | LOW
+  targetServicePage String?
+  searchVolume     Int? // NULL when unavailable (never invented)
+  difficulty       Int? // NULL when unavailable
+  dataSource       String          @default("MANUAL_SEED") // MANUAL_SEED | KEYWORD_PROVIDER | SEARCH_CONSOLE
+  lastCheckedAt    DateTime?
+  isTracked        Boolean         @default(true)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  metrics          KeywordMetric[]
+  rankProjects     RankTrackingProject[]
+
+  @@unique([businessId, term])
+  @@map("keywords")
+}
+
+model KeywordMetric {
+  id            String   @id @default(cuid())
+  keywordId     String
+  keyword       Keyword  @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+  searchVolume  Int?
+  difficulty    Int?
+  cpc           Float?
+  impressions   Int?
+  clicks        Int?
+  ctr           Float?
+  avgPosition   Float?
+  source        String
+  recordedAt    DateTime @default(now())
+
+  @@map("keyword_metrics")
+}
+
+model RankTrackingProject {
+  id           String          @id @default(cuid())
+  businessId   String
+  business     Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  locationId   String?
+  location     BusinessLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  keywordId    String?
+  keyword      Keyword?        @relation(fields: [keywordId], references: [id], onDelete: SetNull)
+  keywordText  String
+  centerLat    Float
+  centerLng    Float
+  radiusKm     Float           @default(5)
+  gridSize     Int             @default(3) // 3 | 5 | 7
+  schedule     String          @default("WEEKLY") // DAILY | WEEKLY | MONTHLY | MANUAL
+  provider     String          @default("NOT_CONFIGURED")
+  status       String          @default("ACTIVE") // ACTIVE | PAUSED
+  lastRunAt    DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  gridPoints   RankGridPoint[]
+  results      RankResult[]
+
+  @@map("rank_tracking_projects")
+}
+
+model RankGridPoint {
+  id         String              @id @default(cuid())
+  projectId  String
+  project    RankTrackingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  rowIndex   Int
+  colIndex   Int
+  latitude   Float
+  longitude  Float
+  label      String?
+  results    RankResult[]
+
+  @@map("rank_grid_points")
+}
+
+model RankResult {
+  id               String              @id @default(cuid())
+  projectId        String
+  project          RankTrackingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  gridPointId      String
+  gridPoint        RankGridPoint       @relation(fields: [gridPointId], references: [id], onDelete: Cascade)
+  position         Int? // NULL = not found or unavailable
+  previousPosition Int?
+  positionChange   Int?
+  topCompetitors   String? // JSON array of public names if provider supplies
+  source           String
+  measuredAt       DateTime            @default(now())
+
+  @@map("rank_results")
+}
+
+model Competitor {
+  id              String                  @id @default(cuid())
+  businessId      String
+  business        Business                @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name            String
+  website         String?
+  mapsUrl         String?
+  primaryCategory String?
+  notes           String?
+  addedByUser     Boolean                 @default(true)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  observations    CompetitorObservation[]
+
+  @@map("competitors")
+}
+
+model CompetitorObservation {
+  id                 String     @id @default(cuid())
+  competitorId       String
+  competitor         Competitor @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  publicReviewCount  Int?
+  publicRating       Float?
+  servicesOffered    String? // JSON array
+  categoriesObserved String? // JSON array
+  contentNotes       String?
+  visibilityScore    Float?
+  source             String     @default("MANUAL_OBSERVATION")
+  observedAt         DateTime   @default(now())
+
+  @@map("competitor_observations")
+}
+
+model Review {
+  id             String            @id @default(cuid())
+  businessId     String
+  business       Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  locationId     String?
+  location       BusinessLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  externalId     String?           @unique
+  authorName     String
+  rating         Int
+  comment        String
+  language       String            @default("en") // en | ur | mixed
+  sentiment      String? // POSITIVE | NEUTRAL | NEGATIVE
+  complaints     String? // JSON array
+  source         String            @default("MANUAL_ENTRY") // GBP_API | MANUAL_ENTRY
+  reviewedAt     DateTime
+  syncedAt       DateTime          @default(now())
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  responses      ReviewResponse[]
+
+  @@map("reviews")
+}
+
+model ReviewResponse {
+  id                String    @id @default(cuid())
+  reviewId          String
+  review            Review    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  language          String    @default("en") // en | ur
+  draftText         String
+  aiGenerated       Boolean   @default(true)
+  aiProvider        String?
+  approvalStatus    String    @default("DRAFT") // DRAFT | APPROVED | PUBLISHED | REJECTED
+  approvedBy        String?
+  approvedAt        DateTime?
+  publishedAt       DateTime?
+  publishMode       String? // GBP_API | MANUAL_COPY
+  externalReplyTime DateTime?
+  errorMessage      String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@map("review_responses")
+}
+
+model MediaAsset {
+  id                String    @id @default(cuid())
+  businessId        String
+  business          Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  fileName          String
+  originalName      String
+  storagePath       String
+  publicUrl         String
+  mimeType          String
+  mediaType         String // IMAGE | VIDEO
+  fileSizeBytes     Int
+  compressedBytes   Int?
+  checksumSha256    String
+  isDuplicate       Boolean   @default(false)
+  duplicateOfId     String?
+  category          String    @default("Completed projects")
+  aiAnalyzed        Boolean   @default(false)
+  aiProvider        String?
+  aiHeading         String?
+  aiDescription     String?
+  aiAltText         String?
+  aiCaption         String?
+  aiSuggestedCta    String?
+  aiKeywords        String? // JSON array
+  aiDetectedService String?
+  gbpUploadStatus   String    @default("LOCAL_READY") // LOCAL_READY | UPLOADED | FAILED | API_NOT_CONNECTED | MANUAL_REQUIRED
+  gbpMediaName      String?
+  gbpUploadedAt     DateTime?
+  gbpError          String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  posts             Post[]
+
+  @@map("media_assets")
+}
+
+model Post {
+  id             String            @id @default(cuid())
+  businessId     String
+  business       Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  locationId     String?
+  location       BusinessLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  mediaAssetId   String?
+  mediaAsset     MediaAsset?       @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  category       String // Completed printing projects | Panaflex printing | Standee printing | etc.
+  title          String
+  body           String
+  altText        String?
+  ctaType        String            @default("LEARN_MORE") // CALL | LEARN_MORE | ORDER | BOOK | SIGN_UP | SHOP
+  ctaUrl         String?
+  topicType      String            @default("STANDARD") // STANDARD | OFFER | EVENT
+  status         String            @default("DRAFT") // DRAFT | PENDING_APPROVAL | APPROVED | SCHEDULED | PUBLISHED | FAILED | READY_MANUAL
+  scheduledFor   DateTime?
+  approvedBy     String?
+  approvedAt     DateTime?
+  publishedAt    DateTime?
+  publishChannel String? // GBP_API | MANUAL_GBP
+  gbpPostName    String?
+  errorMessage   String?
+  aiGenerated    Boolean           @default(false)
+  aiProvider     String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@map("posts")
+}
+
+model WebsitePage {
+  id              String     @id @default(cuid())
+  businessId      String
+  business        Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  url             String
+  path            String
+  statusCode      Int?
+  title           String?
+  metaDescription String?
+  h1              String?
+  h2Count         Int        @default(0)
+  wordCount       Int        @default(0)
+  canonicalUrl    String?
+  hasLocalSchema  Boolean    @default(false)
+  imageCount      Int        @default(0)
+  missingAltCount Int        @default(0)
+  internalLinks   Int        @default(0)
+  isIndexable     Boolean    @default(true)
+  isHttps         Boolean    @default(true)
+  loadTimeMs      Int?
+  lastCrawledAt   DateTime   @default(now())
+  issues          SeoIssue[]
+
+  @@unique([businessId, url])
+  @@map("website_pages")
+}
+
+model SeoAudit {
+  id                String     @id @default(cuid())
+  businessId        String
+  business          Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  targetUrl         String
+  status            String     @default("COMPLETED") // RUNNING | COMPLETED | FAILED
+  pagesScanned      Int        @default(0)
+  issuesFound       Int        @default(0)
+  criticalCount     Int        @default(0)
+  highCount         Int        @default(0)
+  mediumCount       Int        @default(0)
+  lowCount          Int        @default(0)
+  hasSitemap        Boolean?
+  hasRobotsTxt      Boolean?
+  mobileScore       Int? // From PageSpeed Insights API when available
+  performanceScore  Int? // From PageSpeed Insights API when available
+  seoScore          Int? // From PageSpeed Insights API when available
+  source            String     @default("LIVE_CRAWLER")
+  summary           String?
+  startedAt         DateTime   @default(now())
+  completedAt       DateTime?
+  issues            SeoIssue[]
+
+  @@map("seo_audits")
+}
+
+model SeoIssue {
+  id          String       @id @default(cuid())
+  auditId     String
+  audit       SeoAudit     @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  pageId      String?
+  page        WebsitePage? @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  checkKey    String
+  title       String
+  explanation String
+  priority    String // CRITICAL | HIGH | MEDIUM | LOW
+  fixHint     String
+  url         String?
+  status      String       @default("OPEN") // OPEN | RESOLVED | IGNORED
+  createdAt   DateTime     @default(now())
+
+  @@map("seo_issues")
+}
+
+model Citation {
+  id            String    @id @default(cuid())
+  businessId    String
+  business      Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  directoryName String
+  listingUrl    String?
+  businessName  String?
+  address       String?
+  phone         String?
+  website       String?
+  category      String?
+  status        String    @default("NOT_STARTED") // NOT_STARTED | SUBMITTED | PENDING_VERIFICATION | PUBLISHED | NEEDS_CORRECTION
+  napConsistent Boolean?
+  notes         String?
+  lastCheckedAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("citations")
+}
+
+model Recommendation {
+  id               String   @id @default(cuid())
+  businessId       String
+  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  title            String
+  category         String // PROFILE | CONTENT | MEDIA | REVIEWS | WEBSITE | CITATIONS | KEYWORDS
+  priority         String // CRITICAL | HIGH | MEDIUM | LOW
+  whyItMatters     String
+  supportingData   String
+  requiredAction   String
+  expectedPurpose  String
+  requiresApproval Boolean  @default(false)
+  sourceModule     String
+  status           String   @default("OPEN") // OPEN | ACCEPTED | COMPLETED | DISMISSED
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  tasks            Task[]
+
+  @@map("recommendations")
+}
+
+model Task {
+  id               String          @id @default(cuid())
+  businessId       String
+  business         Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  recommendationId String?
+  recommendation   Recommendation? @relation(fields: [recommendationId], references: [id], onDelete: SetNull)
+  title            String
+  description      String?
+  priority         String          @default("MEDIUM") // CRITICAL | HIGH | MEDIUM | LOW
+  status           String          @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED
+  dueDate          DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@map("tasks")
+}
+
+model Notification {
+  id         String    @id @default(cuid())
+  businessId String
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  type       String // NEW_REVIEW | NEGATIVE_REVIEW | PROFILE_CHANGED | SEO_ISSUE | RANK_CHANGE | WEBSITE_DOWN | AI_RECOMMENDATION | REPORT_READY | INTEGRATION_DISCONNECTED | SYNC_FAILED
+  severity   String    @default("INFO") // INFO | WARNING | CRITICAL | SUCCESS
+  title      String
+  message    String
+  isRead     Boolean   @default(false)
+  emailedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@map("notifications")
+}
+
+model PerformanceMetric {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  metricType  String // CALLS | WEBSITE_CLICKS | DIRECTIONS | PROFILE_VIEWS | GSC_CLICKS | GSC_IMPRESSIONS | GSC_CTR | GSC_POSITION
+  value       Float
+  dimension   String? // query or page or device
+  periodStart DateTime
+  periodEnd   DateTime
+  source      String // GBP_API | GOOGLE_SEARCH_CONSOLE | LICENSED_RANK_TRACKER
+  fetchedAt   DateTime @default(now())
+
+  @@map("performance_metrics")
+}
+
+model Lead {
+  id           String   @id @default(cuid())
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customerName String
+  phone        String?
+  service      String?
+  source       String   @default("WHATSAPP") // WHATSAPP | GOOGLE_MAPS | WEBSITE | CALL | REFERRAL
+  campaignTag  String?
+  status       String   @default("NEW") // NEW | QUALIFIED | QUOTED | ORDER_CONFIRMED | LOST
+  quoteAmount  Float?
+  orderAmount  Float?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("leads")
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  reportType  String // WEEKLY | MONTHLY
+  title       String
+  periodStart DateTime
+  periodEnd   DateTime
+  summaryJson String // JSON snapshot of real metrics & sources
+  createdAt   DateTime @default(now())
+
+  @@map("reports")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  actor      String
+  action     String
+  entityType String
+  entityId   String?
+  details    String? // JSON details (never logs raw tokens/secrets)
+  createdAt  DateTime @default(now())
+
+  @@map("audit_logs")
+}
+
+model AutomationSchedule {
+  id          String    @id @default(cuid())
+  businessId  String
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  cadence     String // DAILY | WEEKLY | MONTHLY
+  jobKey      String
+  label       String
+  description String
+  enabled     Boolean   @default(true)
+  lastRunAt   DateTime?
+  nextRunAt   DateTime?
+  lastStatus  String?
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([businessId, jobKey])
+  @@map("automation_schedules")
+}
