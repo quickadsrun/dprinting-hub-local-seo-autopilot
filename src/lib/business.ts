@@ -1,6 +1,8 @@
 import { prisma } from './prisma';
+import { ensureDatabaseInitialized } from './db-init';
 
 export async function getActiveBusiness() {
+  await ensureDatabaseInitialized();
   let business = await prisma.business.findFirst({
     include: {
       locations: true,
