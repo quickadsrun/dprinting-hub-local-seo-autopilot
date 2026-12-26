@@ -5,6 +5,7 @@ import {
   listGbpAccounts,
   listGbpLocations,
   listGbpReviews,
+  fetchGbpPerformanceMetrics,
   mapGbpStarRating,
 } from '@/lib/google/gbp';
 import { fetchGscAnalytics } from '@/lib/google/gsc';
@@ -141,11 +142,34 @@ export async function POST() {
           errors.push(`Reviews sync: ${revErr instanceof Error ? revErr.message : String(revErr)}`);
         }
 
+        // Sync GBP Performance API (last 28 days real Search/Maps views, calls, website clicks, directions)
+        let performanceSynced: Record<string, unknown> | null = null;
+        try {
+          const perfEnd = new Date(Date.now() - 2 * 86400000);
+          const perfStart = new Date(Date.now() - 30 * 86400000);
+          const perf = await fetchGbpPerformanceMetrics(business.id, locationId, perfStart, perfEnd);
+          await prisma.performanceMetric.deleteMany({
+            where: { businessId: business.id, source: 'GBP_PERFORMANCE_API' },
+          });
+          await prisma.performanceMetric.createMany({
+            data: [
+              { businessId: business.id, metricType: 'CALLS', value: perf.calls, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
+              { businessId: business.id, metricType: 'WEBSITE_CLICKS', value: perf.websiteClicks, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
+              { businessId: business.id, metricType: 'DIRECTIONS', value: perf.directions, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
+              { businessId: business.id, metricType: 'SEARCH_VIEWS', value: perf.searchViews, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
+              { businessId: business.id, metricType: 'MAPS_VIEWS', value: perf.mapsViews, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
+            ],
+          });
+          performanceSynced = { ...perf };
+        } catch (perfErr) {
+          errors.push(`GBP Performance API: ${perfErr instanceof Error ? perfErr.message : String(perfErr)}`);
+        }
+
         await prisma.googleConnection.update({
           where: { id: conn.id },
           data: { gbpApiStatus: 'CONNECTED', lastSyncAt: new Date(), lastError: null },
         });
-        results.gbp = { accountId, locationId, locationTitle: loc.title, syncedReviews };
+        results.gbp = { accountId, locationId, locationTitle: loc.title, syncedReviews, performance: performanceSynced };
       } else {
         results.gbp = { message: 'No Business Profile locations found on this Google account.' };
       }

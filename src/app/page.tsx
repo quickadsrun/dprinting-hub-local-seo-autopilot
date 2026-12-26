@@ -44,6 +44,8 @@ interface OverviewData {
     calls: KpiItem;
     websiteClicks: KpiItem;
     directions: KpiItem;
+    searchViews: KpiItem;
+    mapsViews: KpiItem;
     organicClicks: KpiItem;
     pendingTasks: KpiItem;
     competitorsTracked: KpiItem;
@@ -259,6 +261,8 @@ export default function OverviewPage() {
           <KpiTile label="Calls (GBP)" item={data.kpis.calls} />
           <KpiTile label="Website Clicks (GBP)" item={data.kpis.websiteClicks} />
           <KpiTile label="Direction Requests (GBP)" item={data.kpis.directions} />
+          <KpiTile label="Google Search Views (GBP)" item={data.kpis.searchViews} />
+          <KpiTile label="Google Maps Views (GBP)" item={data.kpis.mapsViews} />
           <KpiTile label="Organic Clicks (Search Console)" item={data.kpis.organicClicks} />
         </div>
       </div>

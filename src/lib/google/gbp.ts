@@ -189,3 +189,79 @@ export function mapGbpStarRating(starRating: string): number {
   const map: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
   return map[starRating] || 0;
 }
+
+export interface GbpPerformanceSummary {
+  calls: number;
+  websiteClicks: number;
+  directions: number;
+  searchViews: number;
+  mapsViews: number;
+  startDate: string;
+  endDate: string;
+}
+
+export async function fetchGbpPerformanceMetrics(
+  businessId: string,
+  locationId: string,
+  startDate: Date,
+  endDate: Date
+): Promise<GbpPerformanceSummary> {
+  const { accessToken } = await getValidGoogleAccessToken(businessId);
+
+  const metrics = [
+    'CALL_CLICKS',
+    'WEBSITE_CLICKS',
+    'BUSINESS_DIRECTION_REQUESTS',
+    'BUSINESS_IMPRESSIONS_DESKTOP_SEARCH',
+    'BUSINESS_IMPRESSIONS_MOBILE_SEARCH',
+    'BUSINESS_IMPRESSIONS_DESKTOP_MAPS',
+    'BUSINESS_IMPRESSIONS_MOBILE_MAPS',
+  ];
+
+  const qs = new URLSearchParams();
+  for (const m of metrics) qs.append('dailyMetrics', m);
+  qs.set('dailyRange.start_date.year', String(startDate.getUTCFullYear()));
+  qs.set('dailyRange.start_date.month', String(startDate.getUTCMonth() + 1));
+  qs.set('dailyRange.start_date.day', String(startDate.getUTCDate()));
+  qs.set('dailyRange.end_date.year', String(endDate.getUTCFullYear()));
+  qs.set('dailyRange.end_date.month', String(endDate.getUTCMonth() + 1));
+  qs.set('dailyRange.end_date.day', String(endDate.getUTCDate()));
+
+  const url = `https://businessprofileperformance.googleapis.com/v1/locations/${locationId}:fetchMultiDailyMetricsTimeSeries?${qs.toString()}`;
+  const data = await gbpFetch<{
+    multiDailyMetricTimeSeries?: Array<{
+      dailyMetricTimeSeries?: Array<{
+        dailyMetric?: string;
+        timeSeries?: {
+          datedValues?: Array<{ value?: string | number }>;
+        };
+      }>;
+    }>;
+  }>(url, accessToken);
+
+  const totals: Record<string, number> = {};
+  for (const outer of data.multiDailyMetricTimeSeries || []) {
+    for (const series of outer.dailyMetricTimeSeries || []) {
+      const key = series.dailyMetric || '';
+      const sum = (series.timeSeries?.datedValues || []).reduce(
+        (acc, pt) => acc + (Number(pt.value) || 0),
+        0
+      );
+      totals[key] = (totals[key] || 0) + sum;
+    }
+  }
+
+  return {
+    calls: totals.CALL_CLICKS || 0,
+    websiteClicks: totals.WEBSITE_CLICKS || 0,
+    directions: totals.BUSINESS_DIRECTION_REQUESTS || 0,
+    searchViews:
+      (totals.BUSINESS_IMPRESSIONS_DESKTOP_SEARCH || 0) +
+      (totals.BUSINESS_IMPRESSIONS_MOBILE_SEARCH || 0),
+    mapsViews:
+      (totals.BUSINESS_IMPRESSIONS_DESKTOP_MAPS || 0) +
+      (totals.BUSINESS_IMPRESSIONS_MOBILE_MAPS || 0),
+    startDate: startDate.toISOString().slice(0, 10),
+    endDate: endDate.toISOString().slice(0, 10),
+  };
+}

@@ -52,13 +52,15 @@ export async function GET() {
       return {
         value: rows.reduce((s, r) => s + r.value, 0),
         source: rows[0].source,
-        fetchedAt: rows[0].fetchedAt,
+        updatedAt: rows[0].fetchedAt,
       };
     };
 
     const calls = sumMetric('CALLS');
     const websiteClicks = sumMetric('WEBSITE_CLICKS');
     const directions = sumMetric('DIRECTIONS');
+    const searchViews = sumMetric('SEARCH_VIEWS');
+    const mapsViews = sumMetric('MAPS_VIEWS');
     const gscClicks = sumMetric('GSC_CLICKS');
 
     const latestRankResult = await prisma.rankResult.findFirst({
@@ -93,9 +95,11 @@ export async function GET() {
           : { value: null, source: 'Rank Tracker Provider (Not Configured)', updatedAt: null },
         totalReviews: { value: reviews.length, source: googleConn?.gbpApiStatus === 'CONNECTED' ? 'GBP_API' : 'Local Database', updatedAt: reviews[0]?.syncedAt || null },
         averageRating: { value: avgRating, source: googleConn?.gbpApiStatus === 'CONNECTED' ? 'GBP_API' : reviews.length > 0 ? 'Local Database' : 'GBP API (Not Connected)', updatedAt: reviews[0]?.syncedAt || null },
-        calls: calls || { value: null, source: 'GBP Performance API (Not Connected)', updatedAt: null },
-        websiteClicks: websiteClicks || { value: null, source: 'GBP Performance API (Not Connected)', updatedAt: null },
-        directions: directions || { value: null, source: 'GBP Performance API (Not Connected)', updatedAt: null },
+        calls: calls || { value: null, source: 'GBP Performance API (Enable & Sync)', updatedAt: null },
+        websiteClicks: websiteClicks || { value: null, source: 'GBP Performance API (Enable & Sync)', updatedAt: null },
+        directions: directions || { value: null, source: 'GBP Performance API (Enable & Sync)', updatedAt: null },
+        searchViews: searchViews || { value: null, source: 'GBP Performance API (Enable & Sync)', updatedAt: null },
+        mapsViews: mapsViews || { value: null, source: 'GBP Performance API (Enable & Sync)', updatedAt: null },
         organicClicks: gscClicks || { value: null, source: 'Google Search Console (Not Connected)', updatedAt: null },
         pendingTasks: { value: pendingTasksCount + openRecommendationsCount, source: 'AI Recommendation Engine', updatedAt: new Date().toISOString() },
         competitorsTracked: { value: competitorCount, source: 'Manual Competitor List', updatedAt: null },
