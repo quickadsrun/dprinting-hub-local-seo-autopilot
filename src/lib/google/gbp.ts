@@ -194,6 +194,7 @@ export interface GbpPerformanceSummary {
   calls: number;
   websiteClicks: number;
   directions: number;
+  messagingClicks: number;
   searchViews: number;
   mapsViews: number;
   startDate: string;
@@ -212,6 +213,7 @@ export async function fetchGbpPerformanceMetrics(
     'CALL_CLICKS',
     'WEBSITE_CLICKS',
     'BUSINESS_DIRECTION_REQUESTS',
+    'MESSAGING_CLICKS',
     'BUSINESS_IMPRESSIONS_DESKTOP_SEARCH',
     'BUSINESS_IMPRESSIONS_MOBILE_SEARCH',
     'BUSINESS_IMPRESSIONS_DESKTOP_MAPS',
@@ -255,6 +257,7 @@ export async function fetchGbpPerformanceMetrics(
     calls: totals.CALL_CLICKS || 0,
     websiteClicks: totals.WEBSITE_CLICKS || 0,
     directions: totals.BUSINESS_DIRECTION_REQUESTS || 0,
+    messagingClicks: totals.MESSAGING_CLICKS || 0,
     searchViews:
       (totals.BUSINESS_IMPRESSIONS_DESKTOP_SEARCH || 0) +
       (totals.BUSINESS_IMPRESSIONS_MOBILE_SEARCH || 0),
@@ -264,4 +267,49 @@ export async function fetchGbpPerformanceMetrics(
     startDate: startDate.toISOString().slice(0, 10),
     endDate: endDate.toISOString().slice(0, 10),
   };
+}
+
+export interface GbpMonthlyKeyword {
+  keyword: string;
+  impressions: number;
+  threshold: number | null;
+}
+
+export async function fetchGbpMonthlyKeywords(
+  businessId: string,
+  locationId: string,
+  startYear: number,
+  startMonth: number,
+  endYear: number,
+  endMonth: number
+): Promise<GbpMonthlyKeyword[]> {
+  const { accessToken } = await getValidGoogleAccessToken(businessId);
+  const qs = new URLSearchParams({
+    'monthlyRange.start_month.year': String(startYear),
+    'monthlyRange.start_month.month': String(startMonth),
+    'monthlyRange.end_month.year': String(endYear),
+    'monthlyRange.end_month.month': String(endMonth),
+    pageSize: '100',
+  });
+  const url = `https://businessprofileperformance.googleapis.com/v1/locations/${locationId}/searchkeywords/impressions/monthly?${qs.toString()}`;
+  const data = await gbpFetch<{
+    searchKeywordsCounts?: Array<{
+      searchKeyword?: string;
+      insightsValue?: {
+        value?: string | number;
+        threshold?: string | number;
+      };
+    }>;
+  }>(url, accessToken);
+
+  return (data.searchKeywordsCounts || [])
+    .map((item) => ({
+      keyword: item.searchKeyword || '',
+      impressions: Number(item.insightsValue?.value) || 0,
+      threshold:
+        item.insightsValue?.threshold !== undefined
+          ? Number(item.insightsValue.threshold)
+          : null,
+    }))
+    .filter((k) => k.keyword.length > 0);
 }

@@ -6,6 +6,7 @@ import {
   listGbpLocations,
   listGbpReviews,
   fetchGbpPerformanceMetrics,
+  fetchGbpMonthlyKeywords,
   mapGbpStarRating,
 } from '@/lib/google/gbp';
 import { fetchGscAnalytics } from '@/lib/google/gsc';
@@ -156,11 +157,49 @@ export async function POST() {
               { businessId: business.id, metricType: 'CALLS', value: perf.calls, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
               { businessId: business.id, metricType: 'WEBSITE_CLICKS', value: perf.websiteClicks, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
               { businessId: business.id, metricType: 'DIRECTIONS', value: perf.directions, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
+              { businessId: business.id, metricType: 'MESSAGING_CLICKS', value: perf.messagingClicks, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
               { businessId: business.id, metricType: 'SEARCH_VIEWS', value: perf.searchViews, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
               { businessId: business.id, metricType: 'MAPS_VIEWS', value: perf.mapsViews, periodStart: perfStart, periodEnd: perfEnd, source: 'GBP_PERFORMANCE_API' },
             ],
           });
-          performanceSynced = { ...perf };
+
+          // Monthly GBP Search Keywords (real Google search terms)
+          const now = new Date();
+          const endMonth = now.getUTCMonth() + 1;
+          const endYear = now.getUTCFullYear();
+          const startDt = new Date(Date.UTC(endYear, now.getUTCMonth() - 2, 1));
+          let keywordsSynced = 0;
+          try {
+            const kws = await fetchGbpMonthlyKeywords(
+              business.id,
+              locationId,
+              startDt.getUTCFullYear(),
+              startDt.getUTCMonth() + 1,
+              endYear,
+              endMonth
+            );
+            if (kws.length > 0) {
+              await prisma.performanceMetric.deleteMany({
+                where: { businessId: business.id, metricType: 'GBP_KEYWORD_IMPRESSIONS' },
+              });
+              await prisma.performanceMetric.createMany({
+                data: kws.map((k) => ({
+                  businessId: business.id,
+                  metricType: 'GBP_KEYWORD_IMPRESSIONS',
+                  value: k.impressions,
+                  dimension: k.keyword,
+                  periodStart: startDt,
+                  periodEnd: now,
+                  source: 'GBP_PERFORMANCE_API',
+                })),
+              });
+              keywordsSynced = kws.length;
+            }
+          } catch {
+            // Monthly keywords may be unavailable depending on Google rollout/volume
+          }
+
+          performanceSynced = { ...perf, keywordsSynced };
         } catch (perfErr) {
           errors.push(`GBP Performance API: ${perfErr instanceof Error ? perfErr.message : String(perfErr)}`);
         }
