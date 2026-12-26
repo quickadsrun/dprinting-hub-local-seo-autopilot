@@ -69,7 +69,35 @@ export async function POST(req: NextRequest) {
     };
 
     if (body.mode === 'BULK') {
+      const parseCsvLine = (rawLine: string, sep: string): string[] => {
+        if (sep !== ',') {
+          return rawLine.split(sep).map((p) => p.trim().replace(/^"|"$/g, ''));
+        }
+        const out: string[] = [];
+        let cur = '';
+        let inQuotes = false;
+        for (let i = 0; i < rawLine.length; i++) {
+          const ch = rawLine[i];
+          if (ch === '"') {
+            if (inQuotes && rawLine[i + 1] === '"') {
+              cur += '"';
+              i++;
+            } else {
+              inQuotes = !inQuotes;
+            }
+          } else if (ch === ',' && !inQuotes) {
+            out.push(cur.trim());
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        out.push(cur.trim());
+        return out;
+      };
+
       const lines = (body.bulkText || '')
+        .replace(/^\uFEFF/, '')
         .split(/\r?\n/)
         .map((l) => l.trim())
         .filter(Boolean);
@@ -78,48 +106,86 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Please paste at least one contact line.' }, { status: 400 });
       }
 
+      const firstLine = lines[0];
+      const detectedSep = firstLine.includes(',')
+        ? ','
+        : firstLine.includes('\t')
+          ? '\t'
+          : firstLine.includes(';')
+            ? ';'
+            : firstLine.includes('|')
+              ? '|'
+              : ',';
+      const headerCols = parseCsvLine(firstLine, detectedSep).map((h) => h.toLowerCase());
+      const hasHeader =
+        headerCols.some((h) => h.includes('phone') || h.includes('mobile') || h === 'number') &&
+        headerCols.some((h) => h.includes('name'));
+
+      // Detect Google Contacts CSV columns (e.g. "First Name", "Last Name", "Phone 1 - Value")
+      const idxFirst = headerCols.findIndex((h) => h === 'first name' || h === 'given name');
+      const idxMiddle = headerCols.findIndex((h) => h === 'middle name' || h === 'additional name');
+      const idxLast = headerCols.findIndex((h) => h === 'last name' || h === 'family name');
+      const idxFull = headerCols.findIndex((h) => h === 'name' || h === 'full name' || h === 'customer name');
+      const idxOrg = headerCols.findIndex((h) => h === 'organization name' || h === 'company');
+      const idxPhone = headerCols.findIndex(
+        (h) =>
+          h === 'phone 1 - value' ||
+          h === 'phone' ||
+          h === 'phone number' ||
+          h === 'mobile' ||
+          h === 'number' ||
+          h.includes('phone 1')
+      );
+      const idxService = headerCols.findIndex((h) => h === 'service' || h === 'notes' || h === 'note');
+
+      const dataLines = hasHeader ? lines.slice(1) : lines;
+
       let added = 0;
       let skipped = 0;
       let invalid = 0;
 
-      for (const line of lines) {
-        // Support CSV / tab / pipe / semicolon: Name, Phone, Service (optional)
-        const parts = line.split(/[,\t|;]+/).map((p) => p.trim().replace(/^"|"$/g, ''));
-        if (parts.length < 2) {
-          // Allow bare phone number on a line
-          const onlyPhone = normalizeWhatsAppPhone(parts[0]);
-          if (!onlyPhone) {
-            invalid++;
-            continue;
-          }
-          try {
-            await prisma.whatsAppContact.create({
-              data: {
-                businessId: business.id,
-                name: 'Valued Customer',
-                phone: onlyPhone,
-                service: null,
-                status: 'PENDING',
-              },
-            });
-            added++;
-          } catch {
-            skipped++;
-          }
-          continue;
+      for (const line of dataLines) {
+        const lineSep = line.includes(',')
+          ? ','
+          : line.includes('\t')
+            ? '\t'
+            : line.includes(';')
+              ? ';'
+              : line.includes('|')
+                ? '|'
+                : detectedSep;
+        const parts = parseCsvLine(line, lineSep);
+
+        let name = 'Valued Customer';
+        let rawPhone = '';
+        let service: string | null = null;
+
+        if (hasHeader && idxPhone >= 0) {
+          const composedName = [
+            idxFirst >= 0 ? parts[idxFirst] : '',
+            idxMiddle >= 0 ? parts[idxMiddle] : '',
+            idxLast >= 0 ? parts[idxLast] : '',
+          ]
+            .map((s) => (s || '').trim())
+            .filter(Boolean)
+            .join(' ');
+          name =
+            composedName ||
+            (idxFull >= 0 ? (parts[idxFull] || '').trim() : '') ||
+            (idxOrg >= 0 ? (parts[idxOrg] || '').trim() : '') ||
+            'Valued Customer';
+          // Google Contacts may join multiple numbers with " ::: "
+          rawPhone = (parts[idxPhone] || '').split(':::')[0].trim();
+          service = idxService >= 0 ? (parts[idxService] || '').trim() || null : null;
+        } else if (parts.length < 2) {
+          rawPhone = parts[0] || '';
+        } else {
+          name = parts[0] || 'Valued Customer';
+          rawPhone = parts[1] || '';
+          service = parts[2] || null;
         }
 
-        // Skip header row like "Name,Phone,Service"
-        if (
-          parts[0].toLowerCase() === 'name' &&
-          (parts[1].toLowerCase().includes('phone') || parts[1].toLowerCase().includes('number'))
-        ) {
-          continue;
-        }
-
-        const name = parts[0] || 'Valued Customer';
-        const phone = normalizeWhatsAppPhone(parts[1]);
-        const service = parts[2] || null;
+        const phone = normalizeWhatsAppPhone(rawPhone);
         if (!phone) {
           invalid++;
           continue;
