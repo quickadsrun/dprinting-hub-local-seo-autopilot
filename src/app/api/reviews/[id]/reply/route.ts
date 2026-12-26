@@ -23,12 +23,14 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
 
     const conn = await prisma.googleConnection.findFirst({ where: { businessId: business.id } });
     const loc = business.locations[0];
+    const accountId = loc?.gbpAccountId || process.env.GOOGLE_GBP_ACCOUNT_ID;
+    const locationId = loc?.gbpLocationId || process.env.GOOGLE_GBP_LOCATION_ID;
     const canPublishGbp =
       body.publishToGbp !== false &&
       conn?.gbpApiStatus === 'CONNECTED' &&
       review.externalId &&
-      loc?.gbpAccountId &&
-      loc?.gbpLocationId;
+      accountId &&
+      locationId;
 
     let publishMode: 'GBP_API' | 'MANUAL_COPY' = 'MANUAL_COPY';
     let errorMessage: string | null = null;
@@ -36,14 +38,17 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     if (canPublishGbp) {
       await replyToGbpReview(
         business.id,
-        loc!.gbpAccountId!,
-        loc!.gbpLocationId!,
+        accountId!,
+        locationId!,
         review.externalId!,
         body.replyText.trim()
       );
       publishMode = 'GBP_API';
     } else if (body.publishToGbp) {
-      errorMessage = 'GBP API not connected yet — approved reply saved for manual copy & paste on Google.';
+      errorMessage =
+        conn?.gbpApiStatus === 'CONNECTED'
+          ? 'GBP account/location ID is missing — click Sync Now in Settings, then try again.'
+          : 'GBP API not connected yet — approved reply saved for manual copy & paste on Google.';
     }
 
     const saved = body.responseId

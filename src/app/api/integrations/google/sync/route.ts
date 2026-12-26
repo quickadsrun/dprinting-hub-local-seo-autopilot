@@ -76,24 +76,40 @@ export async function POST() {
               lastSyncedAt: new Date(),
             },
           });
-
-          await prisma.businessProfileSnapshot.create({
+        } else {
+          dbLoc = await prisma.businessLocation.create({
             data: {
               businessId: business.id,
-              locationId: dbLoc.id,
-              source: 'GBP_API',
-              rawPayload: JSON.stringify(loc),
-              businessName: loc.title || business.name,
+              label: 'Main Location',
+              gbpAccountId: accountId,
+              gbpLocationId: locationId,
+              name: loc.title || business.name,
               address: addressText,
-              phone: loc.phoneNumbers?.primaryPhone || null,
-              website: loc.websiteUri || null,
-              primaryCategory: loc.categories?.primaryCategory?.displayName || null,
-              additionalCategories: JSON.stringify(additionalCats),
-              description: loc.profile?.description || null,
-              operatingHours: loc.regularHours ? JSON.stringify(loc.regularHours) : null,
+              phone: loc.phoneNumbers?.primaryPhone || business.phone,
+              website: loc.websiteUri || business.website,
+              mapsUrl: business.mapsUrl,
+              primaryCategory: loc.categories?.primaryCategory?.displayName || business.primaryCategory,
+              lastSyncedAt: new Date(),
             },
           });
         }
+
+        await prisma.businessProfileSnapshot.create({
+          data: {
+            businessId: business.id,
+            locationId: dbLoc.id,
+            source: 'GBP_API',
+            rawPayload: JSON.stringify(loc),
+            businessName: loc.title || business.name,
+            address: addressText,
+            phone: loc.phoneNumbers?.primaryPhone || null,
+            website: loc.websiteUri || null,
+            primaryCategory: loc.categories?.primaryCategory?.displayName || null,
+            additionalCategories: JSON.stringify(additionalCats),
+            description: loc.profile?.description || null,
+            operatingHours: loc.regularHours ? JSON.stringify(loc.regularHours) : null,
+          },
+        });
 
         // Sync reviews
         let syncedReviews = 0;

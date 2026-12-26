@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActiveBusiness, logAudit } from '@/lib/business';
-import { createGbpLocalPost } from '@/lib/google/gbp';
+import { createGbpLocalPost, listGbpAccounts, listGbpLocations } from '@/lib/google/gbp';
 
 export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -40,11 +40,51 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
 
     if (body.action === 'PUBLISH') {
       const conn = await prisma.googleConnection.findFirst({ where: { businessId: business.id } });
-      const loc = business.locations[0];
-      const accountId = loc?.gbpAccountId || process.env.GOOGLE_GBP_ACCOUNT_ID;
-      const locationId = loc?.gbpLocationId || process.env.GOOGLE_GBP_LOCATION_ID;
+      let loc = business.locations[0];
+      let accountId = loc?.gbpAccountId || process.env.GOOGLE_GBP_ACCOUNT_ID || '';
+      let locationId = loc?.gbpLocationId || process.env.GOOGLE_GBP_LOCATION_ID || '';
+
+      // Auto-discover & persist GBP account/location IDs if connected but missing locally
+      if (conn?.gbpApiStatus === 'CONNECTED' && (!accountId || !locationId)) {
+        try {
+          const accounts = await listGbpAccounts(business.id);
+          if (accounts.length > 0) {
+            const accountName = accounts[0].name;
+            accountId = accountName.replace(/^accounts\//, '');
+            const locations = await listGbpLocations(business.id, accountName);
+            if (locations.length > 0) {
+              const gbpLoc = locations[0];
+              locationId = gbpLoc.name.replace(/^locations\//, '');
+              if (loc) {
+                loc = await prisma.businessLocation.update({
+                  where: { id: loc.id },
+                  data: { gbpAccountId: accountId, gbpLocationId: locationId, lastSyncedAt: new Date() },
+                });
+              } else {
+                loc = await prisma.businessLocation.create({
+                  data: {
+                    businessId: business.id,
+                    label: 'Main Location',
+                    gbpAccountId: accountId,
+                    gbpLocationId: locationId,
+                    name: gbpLoc.title || business.name,
+                    phone: gbpLoc.phoneNumbers?.primaryPhone || business.phone,
+                    website: gbpLoc.websiteUri || business.website,
+                    mapsUrl: business.mapsUrl,
+                    primaryCategory: gbpLoc.categories?.primaryCategory?.displayName || business.primaryCategory,
+                    lastSyncedAt: new Date(),
+                  },
+                });
+              }
+            }
+          }
+        } catch {
+          // Fall through to honest error message below
+        }
+      }
 
       if (!conn || conn.gbpApiStatus !== 'CONNECTED' || !accountId || !locationId) {
+        const missingIds = conn?.gbpApiStatus === 'CONNECTED' && (!accountId || !locationId);
         const updated = await prisma.post.update({
           where: { id },
           data: {
@@ -52,16 +92,18 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
             approvedBy: 'owner',
             approvedAt: new Date(),
             publishChannel: 'MANUAL_GBP',
-            errorMessage:
-              'Google Business Profile API is not connected/approved yet. Post is approved and ready to copy & publish manually on GBP.',
+            errorMessage: missingIds
+              ? 'GBP is connected, but no Business Profile location/account ID was found. Click "Sync Now" in Settings (or verify this Google account owns the Business Profile).'
+              : 'Google Business Profile API is not connected/approved yet. Post is approved and ready to copy & publish manually on GBP.',
           },
           include: { mediaAsset: true },
         });
         return NextResponse.json({
           ok: true,
           mode: 'MANUAL_READY',
-          message:
-            'Approved & moved to Ready Queue! Connect an approved Google Business Profile API in Settings to publish directly.',
+          message: missingIds
+            ? 'GBP account/location ID missing. Go to Settings and click "Sync Now" to refresh.'
+            : 'Approved & moved to Ready Queue! Connect an approved Google Business Profile API in Settings to publish directly.',
           post: updated,
         });
       }
