@@ -257,3 +257,31 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const business = await getActiveBusiness();
+    const statusFilter = req.nextUrl.searchParams.get('status') || '';
+
+    const whereClause =
+      statusFilter && statusFilter !== 'ALL'
+        ? { businessId: business.id, status: statusFilter }
+        : { businessId: business.id };
+
+    const result = await prisma.whatsAppContact.deleteMany({ where: whereClause });
+    await logAudit({
+      businessId: business.id,
+      actor: 'owner',
+      action: 'WHATSAPP_QUEUE_CLEARED',
+      entityType: 'WhatsAppContact',
+      details: { deleted: result.count, statusFilter: statusFilter || 'ALL' },
+    });
+
+    return NextResponse.json({ ok: true, deleted: result.count });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Failed to clear contacts' },
+      { status: 500 }
+    );
+  }
+}

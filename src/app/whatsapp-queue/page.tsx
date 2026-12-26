@@ -226,6 +226,27 @@ export default function WhatsAppQueuePage() {
     await load();
   }
 
+  async function clearList() {
+    const scopeLabel = statusFilter === 'ALL' ? 'ALL contacts' : `all "${statusFilter}" contacts`;
+    if (contacts.length === 0) return;
+    const ok = window.confirm(`Are you sure you want to delete ${scopeLabel} (${contacts.length}) from the queue?`);
+    if (!ok) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const qs = statusFilter !== 'ALL' ? `?status=${encodeURIComponent(statusFilter)}` : '?status=ALL';
+      const res = await fetch(`/api/whatsapp${qs}`, { method: 'DELETE' });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to clear list');
+      setMsg({ type: 'green', text: `Cleared ${json.deleted} contact(s) from the queue.` });
+      await load();
+    } catch (err) {
+      setMsg({ type: 'red', text: err instanceof Error ? err.message : 'Failed to clear list' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -450,6 +471,28 @@ export default function WhatsAppQueuePage() {
               <option value="REVIEWED">Reviewed</option>
               <option value="OPT_OUT">Opt Out</option>
             </select>
+            {contacts.length > 0 && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={clearList}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '7px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #fecaca',
+                  background: '#fef2f2',
+                  color: '#dc2626',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Trash2 size={13} /> Clear List
+              </button>
+            )}
           </div>
         </div>
 

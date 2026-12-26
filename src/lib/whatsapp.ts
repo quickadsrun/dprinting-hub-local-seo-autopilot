@@ -25,22 +25,40 @@ Bohat shukriya!
 };
 
 export function normalizeWhatsAppPhone(raw: string): string | null {
-  const digits = raw.replace(/\D/g, '');
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('@lid') ||
+    lower.includes('@g.us') ||
+    lower.includes('@broadcast') ||
+    lower.includes('@newsletter') ||
+    lower.includes('status@')
+  ) {
+    return null;
+  }
+
+  const digits = raw.split('@')[0].replace(/\D/g, '');
   if (!digits || digits.length < 10) return null;
 
+  // Reject WhatsApp internal LID IDs (14-15 digit opaque numbers, never real mobile numbers)
+  if (digits.length >= 14) return null;
+
   if (digits.startsWith('0092')) {
-    return digits.slice(2);
+    const pk = digits.slice(2);
+    return /^923\d{9}$/.test(pk) ? pk : null;
   }
   if (digits.startsWith('92')) {
-    return digits.length >= 11 && digits.length <= 13 ? digits : null;
+    return /^923\d{9}$/.test(digits) ? digits : null;
   }
-  if (digits.startsWith('0') && digits.length === 11) {
+  if (digits.startsWith('03') && digits.length === 11) {
     return `92${digits.slice(1)}`;
   }
   if (digits.startsWith('3') && digits.length === 10) {
     return `92${digits}`;
   }
-  return digits.length >= 10 && digits.length <= 15 ? digits : null;
+
+  // Real international mobile numbers (10-13 digits)
+  return digits.length >= 10 && digits.length <= 13 ? digits : null;
 }
 
 export function renderWhatsAppMessage(
