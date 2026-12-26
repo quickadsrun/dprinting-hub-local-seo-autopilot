@@ -10,6 +10,7 @@ import {
   MapPin,
   Users,
   MessageSquareQuote,
+  MessageCircle,
   CalendarPlus,
   ImagePlus,
   Globe,
@@ -39,6 +40,7 @@ const NAV_GROUPS = [
     items: [
       { href: '/profile', label: 'Business Profile & Audit', icon: Store },
       { href: '/reviews', label: 'Review Management', icon: MessageSquareQuote },
+      { href: '/whatsapp-queue', label: 'WhatsApp Review Queue', icon: MessageCircle },
     ],
   },
   {

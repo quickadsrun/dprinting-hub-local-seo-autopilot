@@ -660,3 +660,31 @@ model AutomationSchedule {
   @@unique([businessId, jobKey])
   @@map("automation_schedules")
 }
+
+model WhatsAppSettings {
+  id              String   @id @default(cuid())
+  businessId      String   @unique
+  reviewLink      String   @default("")
+  messageTemplate String   @default("")
+  updatedAt       DateTime @updatedAt
+
+  @@map("whatsapp_settings")
+}
+
+model WhatsAppContact {
+  id         String    @id @default(cuid())
+  businessId String
+  name       String
+  phone      String
+  service    String?
+  status     String    @default("PENDING") // PENDING | SENT | FOLLOW_UP | REVIEWED | OPT_OUT
+  notes      String?
+  sentCount  Int       @default(0)
+  lastSentAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([businessId, phone])
+  @@index([businessId, status])
+  @@map("whatsapp_contacts")
+}
